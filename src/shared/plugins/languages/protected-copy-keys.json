@@ -1259,6 +1259,7 @@
     "bots.teamShare.suggestions",
     "bots.teamShare.title",
     "bots.teamShare.you",
+    "bots.toolApp.keyMissing",
     "bots.tools.checkUnfinished",
     "bots.tools.pasteInvalid",
     "browser.extensions.pin",
