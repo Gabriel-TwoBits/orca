@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { resolve } from 'node:path'
 import type {
   GitHubPRRefreshCandidate,
@@ -17,9 +16,12 @@ import {
   addPRRefreshOutcomeObserver,
   setPRRefreshRegistrationCheck
 } from '../../github/pull-requests/refresh/pr-refresh-coordinator'
-import { setPRRefreshRendererPort } from '../../github/pull-requests/refresh/pr-refresh-renderer-port'
+import {
+  setPRRefreshRendererPort,
+  type PRRefreshRendererPort
+} from '../../github/pull-requests/refresh/pr-refresh-renderer-port'
 import { pullRequestChangeObserver } from '../../github/pull-requests/refresh/pull-request-changed-events'
-import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import {
@@ -39,10 +41,12 @@ const visibilityCleanupRegistered = new Set<number>()
 export function registerGitHubPRRefreshHandlers(
   store: Store,
   stats: StatsCollector,
-  runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>
+  runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>,
+  ipc: IpcHandleRegistrar,
+  rendererPort: PRRefreshRendererPort
 ): void {
   // The windows these handlers serve are the renderers the coordinator reports to.
-  setPRRefreshRendererPort(electronPRRefreshRenderer)
+  setPRRefreshRendererPort(rendererPort)
   function recordPRIfNeeded(repo: Repo, outcome: PRSnapshotReply): void {
     if ('kind' in outcome && outcome.kind === 'found' && !stats.hasCountedPR(outcome.pr.url)) {
       stats.record({
@@ -70,7 +74,7 @@ export function registerGitHubPRRefreshHandlers(
     isPRRefreshCandidateRegistered(candidate, store.getRepos())
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prForBranch',
     async (
       _event,
@@ -147,7 +151,7 @@ export function registerGitHubPRRefreshHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:refreshPRNow',
     async (
       _event,
@@ -168,7 +172,7 @@ export function registerGitHubPRRefreshHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:enqueuePRRefresh',
     (
       event,
@@ -187,7 +191,7 @@ export function registerGitHubPRRefreshHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:reportVisiblePRRefreshCandidates',
     (event, args: { candidates: GitHubPRRefreshCandidate[]; generation: number }) => {
       const senderId = event.sender.id
