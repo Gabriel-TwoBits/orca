@@ -18,7 +18,7 @@ import {
   activateWorkspaceByClick,
   sleepWorkspaceViaSidebar
 } from '../../workspaces/sleep/slept-workspace-probe'
-import { seededRepoPathOrSkip } from './terminal-restart-persistence'
+import { createSeededTestRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 import { PROTOCOL_VERSION } from '../../../../src/main/daemon/protocol/daemon-protocol-version'
 
 const SETTLE_MS = 8_000
@@ -113,7 +113,7 @@ async function shotSettingsToggle(page: Page, testInfo: TestInfo, name: string):
 }
 
 function repoPathOrSkip(): string {
-  return seededRepoPathOrSkip()
+  return createSeededTestRepo({ publishPath: false })
 }
 
 async function relaunchAfterReboot(
