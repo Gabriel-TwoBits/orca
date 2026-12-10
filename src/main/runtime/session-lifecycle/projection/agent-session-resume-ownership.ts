@@ -7,6 +7,7 @@ import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithApplyMobileSessionTabNavigation } from './apply-mobile-session-tab-navigation'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { restoredPaneResumesAgent } from '../../../../shared/agent-session/lifecycle/resume/restored-pane-agent-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type {
   MobileTerminalResumeCommand,
@@ -66,7 +67,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
 
   /**
    * The pane's resume launch: undefined when it owns no record, `{}` (plain shell, record kept)
-   * when a stored record cannot be resumed here or another resume took it. A record read from the
+   * when a stored record cannot be resumed here, another resume took it, or the setting keeps
+   * restored panes from resuming their agents. A record read from the
    * hook store is no promise to keep: its vetoes give undefined, so the tab's agent launches fresh.
    */
   protected async resolvePaneOwnedResumeStartup(
@@ -94,6 +96,11 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
         })
     if (!record) {
       return undefined
+    }
+    if (
+      !restoredPaneResumesAgent(stored, this.store?.getSettings().terminalResumeAgentsOnRestore)
+    ) {
+      return {}
     }
     const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
     const vetoed = stored ? {} : undefined
