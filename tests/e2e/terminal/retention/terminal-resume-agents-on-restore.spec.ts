@@ -19,7 +19,7 @@ import {
   sleepWorkspaceViaSidebar
 } from '../../workspaces/sleep/slept-workspace-probe'
 import { seededRepoPathOrSkip } from './terminal-restart-persistence'
-import { PROTOCOL_VERSION } from '../../../src/main/daemon/protocol/daemon-protocol-version'
+import { PROTOCOL_VERSION } from '../../../../src/main/daemon/protocol/daemon-protocol-version'
 
 const SETTLE_MS = 8_000
 
