@@ -1,12 +1,18 @@
 // Share recorded-session ownership checks and in-flight claims between pane reopen and targeted resume.
 
 import { findPaneSleepingRecord } from './pane-sleeping-record'
+import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
 import { hookRowPaneResumeRecord, isPaneLocalHookRow } from './hook-row-pane-resume-record'
+import {
+  paneResumeHintRecord,
+  type PaneResumeHint
+} from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithApplyMobileSessionTabNavigation } from './apply-mobile-session-tab-navigation'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { restoredPaneResumesAgent } from '../../../../shared/agent-session/lifecycle/resume/restored-pane-agent-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type {
   MobileTerminalResumeCommand,
@@ -66,36 +72,58 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
 
   /**
    * The pane's resume launch: undefined when it owns no record, `{}` (plain shell, record kept)
-   * when a stored record cannot be resumed here or another resume took it. A record read from the
+   * when a stored record cannot be resumed here, another resume took it, or the setting keeps
+   * restored panes from resuming their agents. A record read from the
    * hook store is no promise to keep: its vetoes give undefined, so the tab's agent launches fresh.
    */
   protected async resolvePaneOwnedResumeStartup(
     worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
+    tab: RuntimeMobileSessionTerminalTab,
+    clientHint?: PaneResumeHint
   ): Promise<PaneResumeStartup | Record<string, never> | undefined> {
     const stored = this.getPaneSleepingAgentRecord(worktreeId, tab)
-    const identity = this.readPaneAgentIdentity(makePaneKey(tab.parentTabId, tab.leafId), stored)
-    if (identity?.ended || identity?.executionHost === 'shared') {
+    const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
+    const identity = this.readPaneAgentIdentity(stablePaneKey, stored)
+    if (refusesPaneResume(identity)) {
       return {}
     }
-    const record = stored
-      ? this.isPaneOwnedResumeRecord(stored)
-        ? stored
-        : null
+    const rows = this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? []
+    const fromHookRows = stored
+      ? null
       : // Resume the hook store's conversation, never replay the pane's original launch.
         hookRowPaneResumeRecord({
-          rows:
-            this.getAgentProviderSessionRowsForPaneFn?.(makePaneKey(tab.parentTabId, tab.leafId)) ??
-            [],
+          rows,
           worktreeId,
           tab: this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.find(
             (candidate) => candidate.id === tab.parentTabId
           )
         })
+    // Why last, and only with no provider row at all: a host that lost its own state (#9827) still
+    // resumes what the opening client saved, but any row it holds (relayed, ineligible) outranks it.
+    const fromHint =
+      !stored && !fromHookRows && clientHint && !rows.some((row) => row.providerSession)
+        ? paneResumeHintRecord(
+            clientHint,
+            { paneKey: stablePaneKey, tabId: tab.parentTabId, worktreeId },
+            Date.now()
+          )
+        : null
+    const record = stored
+      ? this.isPaneOwnedResumeRecord(stored)
+        ? stored
+        : null
+      : (fromHookRows ?? fromHint)
     if (!record) {
       return undefined
     }
-    const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
+    if (
+      !restoredPaneResumesAgent(
+        stored ?? undefined,
+        this.store?.getSettings().terminalResumeAgentsOnRestore
+      )
+    ) {
+      return {}
+    }
     const vetoed = stored ? {} : undefined
     // Records are unspent here; exclude aliases to prevent duplicate transcript writers.
     const records = this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey
@@ -119,7 +147,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       worktreeId,
       stablePaneKey,
       record,
-      !stored
+      record === fromHookRows
     ).catch(() => null)
     if (!resume) {
       resumeClaim.settleFailure(false)
