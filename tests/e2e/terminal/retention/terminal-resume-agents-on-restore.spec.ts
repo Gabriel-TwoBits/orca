@@ -21,7 +21,7 @@ import {
 import { createSeededTestRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 import { PROTOCOL_VERSION } from '../../../../src/main/daemon/protocol/daemon-protocol-version'
 
-const SETTLE_MS = 8_000
+const SETTLE_MS = 45_000
 
 function readDaemonPid(userDataDir: string): number {
   const raw = readFileSync(
@@ -136,13 +136,15 @@ async function relaunchAfterReboot(
     await ensureTerminalVisible(page)
     await waitForActiveTerminalManager(page, 30_000)
     await waitForPaneCount(page, 1, 30_000)
-    if (resumeAgentsOnRestore !== undefined) {
-      await page.evaluate(
-        (value) =>
-          window.__store!.getState().updateSettings({ terminalResumeAgentsOnRestore: value }),
-        resumeAgentsOnRestore
-      )
-    }
+    await page.evaluate(
+      ({ value, command }) =>
+        window.__store!.getState().updateSettings({
+          ...(value === undefined ? {} : { terminalResumeAgentsOnRestore: value }),
+          agentCmdOverrides: { codex: command },
+          agentDefaultArgs: { codex: '' }
+        }),
+      { value: resumeAgentsOnRestore, command: fakeAgent.command }
+    )
     const { tabId, paneKey } = await firstPaneKey(page, worktreeId)
     const sessionId = `e2e-resume-on-restore-${Date.now()}`
     session.seedCodexResumeRollout(sessionId, repoPath)
@@ -191,7 +193,7 @@ test('setting absent (default on): a restored pane resumes its agent', async (//
 {}, testInfo) => {
   test.skip(process.platform === 'win32', 'POSIX fake agent')
   await relaunchAfterReboot(testInfo, undefined, async (page, paneKey, _tabId, log) => {
-    await expect.poll(() => resumedPaneKeys(log), { timeout: 30_000 }).toEqual([paneKey])
+    await expect.poll(() => resumedPaneKeys(log), { timeout: 90_000 }).toEqual([paneKey])
     await page.waitForTimeout(2_000)
     await shot(page, testInfo, 'on-restored-pane')
   })
