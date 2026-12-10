@@ -106,9 +106,10 @@ async function shotSettingsToggle(page: Page, testInfo: TestInfo, name: string):
   const search = page.getByPlaceholder('Search settings')
   await expect(search).toBeVisible({ timeout: 10_000 })
   await search.fill('Resume agents')
-  await expect(page.getByText('Resume agents when terminals restore').first()).toBeVisible({
-    timeout: 10_000
-  })
+  await page.getByText('Resume agents when terminals restore').first().click()
+  const row = page.getByText('Resume agents when terminals restore').last()
+  await row.scrollIntoViewIfNeeded()
+  await expect(row).toBeInViewport({ timeout: 10_000 })
   await shot(page, testInfo, name)
 }
 
